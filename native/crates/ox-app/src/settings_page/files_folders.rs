@@ -4,7 +4,8 @@
 //! sizes" section, SET-008), whether copied files are verified and how fast
 //! copies may write, which Windows lacks, both off by default and in Pure
 //! Windows mode, what Replace does with the file it replaces
-//! (OPS-028), and previews (VIEW-058), as Dolphin's Previews settings offer
+//! (OPS-028), whether Google Drive takes changes (DEV-013), and previews
+//! (VIEW-058), as Dolphin's Previews settings offer
 //! them, folded away, and two clipboard extras that Windows 11 File Explorer
 //! lacks, both on by default and each one able to be turned off: a picture
 //! pasted as a new file (CLIP-015) and the paths copied as text beside the
@@ -257,6 +258,16 @@ const DISK_USAGE_ANALYZER: RowText = RowText {
     keywords: "disk usage analyzer analyse space treemap biggest largest files folders du baobab filelight",
 };
 
+const GOOGLE_DRIVE_CHANGES: RowText = RowText {
+    title: "Allow changes to Google Drive",
+    description: "Copies, moves, renames and deletes in Google Drive then change the files on your Drive, \
+                  and New and Paste add items there. Deleting there removes items for good: they do not \
+                  go to Drive's trash. Docs, Sheets and Slides files cannot be copied as files. Off: Google \
+                  Drive is read-only, and its files can be opened and copied to this PC.",
+    keywords: "google drive gdrive cloud online account gnome online accounts write writable read-only \
+               copy move rename delete upload new folder paste drag drop change edit",
+};
+
 const SHOW_PREVIEWS: RowText = RowText {
     title: "Show previews",
     description: "Pictures, videos and documents show their contents instead of an icon.",
@@ -381,6 +392,7 @@ pub(super) fn build(page: &SettingsPage) -> SettingsSection {
     files.append_group(&details_group(page));
     files.append_group(&previews_group(page));
     files.append_group(&transfers_group(page));
+    files.append_group(&google_drive_group(page));
     files.append_group(&clipboard_group(page));
     files.append_group(&power_tools_group(page));
     files
@@ -651,6 +663,24 @@ fn add_copy_option_rows(page: &SettingsPage, group: &SettingsGroup) {
         ControlName::RowTitle,
     );
     group.add_row(&row);
+}
+
+/// Whether Google Drive takes changes (DEV-013): off by default, the
+/// owner's read-only drive. Windows has no Google Drive, so "Behave like
+/// Windows Explorer" leaves it alone.
+fn google_drive_group(page: &SettingsPage) -> SettingsGroup {
+    let group = SettingsGroup::new(&ox_core::i18n::gettext("Google Drive"));
+    let row = SettingRow::new(GOOGLE_DRIVE_CHANGES);
+    let binding = PreferenceBinding {
+        read: |preferences| preferences.allow_google_drive_changes,
+        write: |on| PreferencesUpdate {
+            allow_google_drive_changes: Some(on),
+            ..PreferencesUpdate::default()
+        },
+    };
+    row.add_control(&page.preference_switch(binding), ControlName::RowTitle);
+    group.add_row(&row);
+    group
 }
 
 /// The clipboard's extras beyond Windows, each on by default.

@@ -259,9 +259,11 @@ impl<'a> Copier<'a> {
             // A link is copied as a link, by the backend.
             NodeKind::Symlink => self.copy_file(source, target, None, depth)?,
             NodeKind::Special => {
-                return Err(TransferError::failed(crate::i18n::gettext(
-                    "Sockets, devices and other special files are not copied.",
-                )));
+                return Err(source.special_refusal().unwrap_or_else(|| {
+                    TransferError::failed(crate::i18n::gettext(
+                        "Sockets, devices and other special files are not copied.",
+                    ))
+                }));
             }
         }
         Ok(())
