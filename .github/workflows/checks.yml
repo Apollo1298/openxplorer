@@ -1,4 +1,4 @@
-name: Build, release and deploy
+name: Build and release
 on:
   push:
     branches: [main]
@@ -149,70 +149,6 @@ jobs:
           # Only the release job of this run downloads it; a failed release can
           # be re-run.
           retention-days: 3
-
-  website:
-    # The website deploys on its own, so a failed package release (or one that
-    # is not due) never leaves the site behind. Its download button opens
-    # GitHub's latest release, so it needs no release to exist first. Only
-    # main deploys.
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    # The Cloudflare token is a secret of this environment, which only main
-    # may use, so a workflow pushed on another branch cannot read it.
-    environment: production
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    env:
-      NEXT_TELEMETRY_DISABLED: '1'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '22'
-      - name: Activate the pinned package manager
-        run: |
-          test -s pnpm-lock.yaml
-          npm install --prefix "$RUNNER_TEMP/package-manager" pnpm@10.34.5
-          echo "$RUNNER_TEMP/package-manager/node_modules/.bin" >> "$GITHUB_PATH"
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm audit --audit-level=moderate
-      - run: pnpm check
-      - run: pnpm build
-      - name: Prepare browser tests
-        run: |
-          /usr/bin/python3 -m venv --system-site-packages "$RUNNER_TEMP/browser-tests"
-          "$RUNNER_TEMP/browser-tests/bin/python" -m pip install playwright==1.62.0
-          "$RUNNER_TEMP/browser-tests/bin/python" -m playwright install --with-deps chromium
-          "$RUNNER_TEMP/browser-tests/bin/python" - <<'PY'
-          import os
-          from playwright.sync_api import sync_playwright
-          with sync_playwright() as playwright:
-              with open(os.environ['GITHUB_ENV'], 'a') as output:
-                  output.write('CHROMIUM=' + playwright.chromium.executable_path + '\n')
-          PY
-      - name: Verify production export, hydration and mobile preview removal
-        run: '"$RUNNER_TEMP/browser-tests/bin/python" tests/test_launch_production.py'
-      - name: Verify generated guides and license, including new and obsolete pages
-        run: |
-          python3 -m unittest discover -s tests -p 'test_sync_docs.py'
-          python3 tools/sync-docs.py --check
-      - name: Verify release source and public-data policies
-        run: |
-          /usr/bin/python3 -m unittest discover -s tests -p 'test_release_source.py'
-          /usr/bin/python3 -m unittest discover -s tests -p 'test_public_data.py'
-      - run: /usr/bin/python3 tools/security_sweep.py
-      - name: Deploy the verified website
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          test -n "$CLOUDFLARE_API_TOKEN"
-          test -n "$CLOUDFLARE_ACCOUNT_ID"
-          pnpm exec wrangler deploy --dry-run
-          pnpm exec wrangler deploy
 
   release:
     # Only main publishes.
