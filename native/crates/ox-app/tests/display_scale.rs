@@ -221,16 +221,31 @@ fn folder_artwork_is_drawn_from_its_vector_at_twice_the_scale(double: &(Vec<u8>,
 
 /// The tops of the folders' mint green down the file list, one per row, in
 /// device pixels: where each run of rows holding that green starts.
+///
+/// Mint-Y's folder art has thin non-green bands inside one icon, so a single
+/// blank scanline must not end the row; leave only after a few in a row.
 fn folder_row_tops(pixels: &(Vec<u8>, usize), scale: i32) -> Vec<i32> {
     let (left, right) = (scale * ROWS_LEFT, scale * (ROWS_LEFT + 120));
+    // Wider than anti-aliased holes inside one Mint-Y icon; still far below
+    // the blank gap between Details rows (21 or 32 CSS pixels).
+    let leave_after = 4 * scale;
     let mut tops = Vec::new();
     let mut in_row = false;
+    let mut blank = 0_i32;
     for y in scale * 140..scale * (HEIGHT - 60) {
         let green = (left..right).any(|x| is_folder_green(pixel_at(pixels, x, y)));
-        if green && !in_row {
-            tops.push(y);
+        if green {
+            if !in_row {
+                tops.push(y);
+            }
+            in_row = true;
+            blank = 0;
+        } else if in_row {
+            blank += 1;
+            if blank >= leave_after {
+                in_row = false;
+            }
         }
-        in_row = green;
     }
     tops
 }
