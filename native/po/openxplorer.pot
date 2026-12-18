@@ -1072,7 +1072,7 @@ msgid_plural "{count} items"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/ox-app/src/folder_view/details/select_all.rs crates/ox-app/src/window/command_bar/menus.rs crates/ox-app/src/window/shortcuts_window.rs
+#: crates/ox-app/src/folder_view/details/select_all.rs crates/ox-app/src/settings_page/files_folders.rs crates/ox-app/src/window/command_bar/menus.rs crates/ox-app/src/window/shortcuts_window.rs
 msgid "Select all"
 msgstr ""
 
@@ -3296,7 +3296,7 @@ msgid "No items found in this folder or its subfolders."
 msgstr ""
 
 #: crates/ox-app/src/search/report.rs
-msgid "Only this folder is being filtered. Enable its search cache to include subfolders."
+msgid "No items found in this folder."
 msgstr ""
 
 #: crates/ox-app/src/search/report.rs
@@ -3516,6 +3516,10 @@ msgid "Columns"
 msgstr ""
 
 #: crates/ox-app/src/settings_page/appearance.rs
+msgid "Comfortable"
+msgstr ""
+
+#: crates/ox-app/src/settings_page/appearance.rs
 msgid "Confirm finished actions with a short message"
 msgstr ""
 
@@ -3545,6 +3549,10 @@ msgid "English: no translation for {language} is installed"
 msgstr ""
 
 #: crates/ox-app/src/settings_page/appearance.rs
+msgid "Extra spacious"
+msgstr ""
+
+#: crates/ox-app/src/settings_page/appearance.rs
 msgid "Fonts"
 msgstr ""
 
@@ -3557,7 +3565,15 @@ msgid "Hover and selection in the file list and the navigation pane keep Windows
 msgstr ""
 
 #: crates/ox-app/src/settings_page/appearance.rs
+msgid "How much space surrounds items in icon views. Windows keeps Windows 11's compact grid; Comfortable, Spacious and Extra spacious add breathing room and spread columns evenly across the pane."
+msgstr ""
+
+#: crates/ox-app/src/settings_page/appearance.rs
 msgid "How the Details view marks the sorted column. OpenXplorer puts an arrow after its title and colors a sort other than Name ascending; Windows shows only a small gray arrow above the title, as Windows 11 does."
+msgstr ""
+
+#: crates/ox-app/src/settings_page/appearance.rs
+msgid "Icon grid spacing"
 msgstr ""
 
 #: crates/ox-app/src/settings_page/appearance.rs
@@ -3710,6 +3726,10 @@ msgid "Sidebar and column widths"
 msgstr ""
 
 #: crates/ox-app/src/settings_page/appearance.rs
+msgid "Spacious (classic 2.0)"
+msgstr ""
+
+#: crates/ox-app/src/settings_page/appearance.rs
 msgid "System"
 msgstr ""
 
@@ -3774,6 +3794,10 @@ msgid "Windows"
 msgstr ""
 
 #: crates/ox-app/src/settings_page/appearance.rs
+msgid "Windows (default)"
+msgstr ""
+
+#: crates/ox-app/src/settings_page/appearance.rs
 msgid "Windows Explorer icons folder"
 msgstr ""
 
@@ -3820,6 +3844,10 @@ msgstr ""
 
 #: crates/ox-app/src/settings_page/appearance.rs
 msgid "hide expand arrows chevron expander triangle sidebar navigation pane tree folders windows"
+msgstr ""
+
+#: crates/ox-app/src/settings_page/appearance.rs
+msgid "icon grid spacing padding margin density comfortable spacious classic 2.0 room spread wide"
 msgstr ""
 
 #: crates/ox-app/src/settings_page/appearance.rs
@@ -4496,6 +4524,10 @@ msgid ".zip files, which look like folders unless you choose another icon."
 msgstr ""
 
 #: crates/ox-app/src/settings_page/file_icons.rs
+msgid "A folder's icon chosen in its Properties is also saved in a hidden .directory file in the folder, as KDE's Dolphin does, so the icon stays with the folder and Dolphin shows it too. A folder whose .directory names an icon shows that icon; one chosen in OpenXplorer comes first. Windows keeps folder icons its own way, so this is off in Pure Windows mode."
+msgstr ""
+
+#: crates/ox-app/src/settings_page/file_icons.rs
 msgid "A picture of yours"
 msgstr ""
 
@@ -4554,6 +4586,10 @@ msgstr ""
 
 #: crates/ox-app/src/settings_page/file_icons.rs
 msgid "Icons"
+msgstr ""
+
+#: crates/ox-app/src/settings_page/file_icons.rs
+msgid "Keep custom folder icons in the folder"
 msgstr ""
 
 #: crates/ox-app/src/settings_page/file_icons.rs
@@ -4654,6 +4690,10 @@ msgstr ""
 msgid "file icons icon zip archive archives compressed folder zipped kind type change vision accessibility tell apart"
 msgstr ""
 
+#: crates/ox-app/src/settings_page/file_icons.rs
+msgid "folder icon custom directory .directory dolphin kde desktop entry keep in folder portable"
+msgstr ""
+
 #: crates/ox-app/src/settings_page/files_folders.rs
 msgid "\"…\" offers Organize folder… in local folders: rules move or copy files by name, size, age or kind, after a preview, and one Undo puts them back. Windows has no organizer. Nothing ever moves on its own."
 msgstr ""
@@ -4752,7 +4792,15 @@ msgid "Details pane options menu"
 msgstr ""
 
 #: crates/ox-app/src/settings_page/files_folders.rs
+msgid "Do nothing (default)"
+msgstr ""
+
+#: crates/ox-app/src/settings_page/files_folders.rs
 msgid "Documents and other files"
+msgstr ""
+
+#: crates/ox-app/src/settings_page/files_folders.rs
+msgid "Double-click on empty space"
 msgstr ""
 
 #: crates/ox-app/src/settings_page/files_folders.rs
@@ -4789,6 +4837,10 @@ msgstr ""
 
 #: crates/ox-app/src/settings_page/files_folders.rs
 msgid "Full (read back and check contents)"
+msgstr ""
+
+#: crates/ox-app/src/settings_page/files_folders.rs
+msgid "Go up one folder"
 msgstr ""
 
 #: crates/ox-app/src/settings_page/files_folders.rs
@@ -5008,6 +5060,10 @@ msgid "Verify copied files"
 msgstr ""
 
 #: crates/ox-app/src/settings_page/files_folders.rs
+msgid "What a double-click on the empty space of a folder or search results does: go up one folder, as Up (Alt+Up) does, or select all, as Ctrl+A does. Windows does nothing."
+msgstr ""
+
+#: crates/ox-app/src/settings_page/files_folders.rs
 msgid "When replacing a file, move the old one to the Recycle Bin"
 msgstr ""
 
@@ -5061,6 +5117,10 @@ msgstr ""
 
 #: crates/ox-app/src/settings_page/files_folders.rs
 msgid "disk usage analyzer analyse space treemap biggest largest files folders du baobab filelight"
+msgstr ""
+
+#: crates/ox-app/src/settings_page/files_folders.rs
+msgid "double-click double click empty space blank area background go up parent folder select all mouse windows"
 msgstr ""
 
 #: crates/ox-app/src/settings_page/files_folders.rs
@@ -5800,7 +5860,7 @@ msgid "Adds Move tab to new window, Move tab to window… and Open windows… to
 msgstr ""
 
 #: crates/ox-app/src/settings_page/menus_shortcuts.rs
-msgid "Adds New folder with selection (Ctrl+Alt+N), as in GNOME Files, to the classic right-click menu, and Add action…, as in Thunar, to the Service actions dialog. Off, neither is offered, as in Windows 11."
+msgid "Adds Open with to a folder's Windows 11 right-click menu and New folder with selection (Ctrl+Alt+N) to the classic one, as in GNOME Files, and Add action…, as in Thunar, to the Service actions dialog. Off, they are left out, as in Windows 11."
 msgstr ""
 
 #: crates/ox-app/src/settings_page/menus_shortcuts.rs
@@ -5976,7 +6036,7 @@ msgid "keyboard shortcuts keys rebind remap custom pure windows mode suspend"
 msgstr ""
 
 #: crates/ox-app/src/settings_page/menus_shortcuts.rs
-msgid "new folder with selection ctrl alt n nautilus gnome files thunar custom actions add action service actions extra more commands linux"
+msgid "new folder with selection ctrl alt n nautilus gnome files thunar custom actions add action service actions extra more commands linux open with folder application app"
 msgstr ""
 
 #: crates/ox-app/src/settings_page/menus_shortcuts.rs
@@ -11968,6 +12028,10 @@ msgstr ""
 msgid "Only files, folders and links can be copied as administrator."
 msgstr ""
 
+#: crates/ox-core/src/gio_node/kernel_copy.rs crates/ox-core/src/transfer/stream_copy.rs
+msgid "The original changed while it was copied, so the copy was not kept. Nothing was published."
+msgstr ""
+
 #. Keep each {name} as it is: the app puts a value there.
 #: crates/ox-core/src/gio_node/local_delete.rs
 msgid "A drive or share is mounted at {path}, inside the item being deleted. Nothing was deleted. Unmount it first."
@@ -12349,6 +12413,10 @@ msgstr ""
 
 #: crates/ox-core/src/integration/terminal/emulator.rs
 msgid "Konsole"
+msgstr ""
+
+#: crates/ox-core/src/integration/terminal/emulator.rs
+msgid "MATE Terminal"
 msgstr ""
 
 #: crates/ox-core/src/integration/terminal/emulator.rs
@@ -14315,10 +14383,6 @@ msgstr ""
 msgid "The copy's modification date does not match the original's, so it was not kept. Nothing was published."
 msgstr ""
 
-#: crates/ox-core/src/transfer/stream_copy.rs
-msgid "The original changed while it was copied, so the copy was not kept. Nothing was published."
-msgstr ""
-
 #: crates/ox-core/src/transfer/types.rs
 msgid "Choose Skip duplicates, Keep both, or Replace existing."
 msgstr ""
@@ -14699,6 +14763,10 @@ msgid "Deleting a folder permanently under Open as administrator is now also ref
 msgstr ""
 
 #: packaging/data/io.winspace.Development.Native.metainfo.xml packaging/data/io.winspace.Development.metainfo.xml
+msgid "Deleting a search result now takes it out of the results at once, and searches find files in SMB subfolders that are not indexed. Local files whose names are too long for GLib now go to the Recycle Bin, scrolled lists no longer show a dark glow at their edges, and a crash that could follow clicking or selecting in Large icons before the icons were laid out is fixed. The Windows 10 · Classic right-click menu now looks like Windows 10's. Three new options in Settings set the icon grid spacing, keep custom folder icons in a folder's .directory file as KDE Dolphin does, and choose what a double-click on empty space does; Pure Windows mode keeps Windows 11's spacing and leaves the other two off."
+msgstr ""
+
+#: packaging/data/io.winspace.Development.Native.metainfo.xml packaging/data/io.winspace.Development.metainfo.xml
 msgid "Double-clicking a program or AppImage you may execute asks whether to run it instead of offering Open with. Send to can send files to a phone paired with KDE Connect or GSConnect. Menus open at once by default and match Windows 11's compact and Compress to menus, and the address bar, search box, status bar and command pictures look more as in Windows 11."
 msgstr ""
 
@@ -14820,6 +14888,10 @@ msgstr ""
 
 #: packaging/data/io.winspace.Development.Native.metainfo.xml packaging/data/io.winspace.Development.metainfo.xml
 msgid "The \"Behave like Windows Explorer\" switch is now called Pure Windows mode. It sets every setting that has a Windows value, and through new settings it leaves out the menu commands, keyboard shortcuts, View and Sort menu items and window extras that Windows 11 File Explorer doesn't have. New folder with selection and Add action… now sit behind a setting that is off by default."
+msgstr ""
+
+#: packaging/data/io.winspace.Development.Native.metainfo.xml packaging/data/io.winspace.Development.metainfo.xml
+msgid "The copy progress window now moves from the start of a paste with name conflicts and through large files, instead of staying at 0% with a speed of 0 bytes per second, including on SMB shares mounted with CIFS. Open in Terminal opens MATE Terminal on Linux Mint MATE and follows MATE's preferred terminal, and the Spanish translation has the 101 messages it was missing. With “Commands from other Linux file managers” turned on in Settings, a folder's right-click menu now offers Open with, as GNOME Files does; it stays off by default and in Pure Windows mode, as Windows 11 has no Open with on a folder."
 msgstr ""
 
 #: packaging/data/io.winspace.Development.Native.metainfo.xml packaging/data/io.winspace.Development.metainfo.xml

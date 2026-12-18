@@ -322,15 +322,42 @@ impl BrowserWindow {
                 RESULT_LIMIT
             },
             hidden_items: self.hidden_items(),
+            chooser: self.chooser_listing(),
         };
         let cache = self.context().search_cache().clone();
         let window = self.downgrade();
         glib::spawn_future_local(async move {
             let outcome = cache.search(query, run.cancellable.clone()).await;
+            // The cache reads a folder the window deleted from only after
+            // a pause; until then it may still find the deleted items. Read
+            // once it answered, so a deletion that ended meanwhile counts.
+            let Some(removed) = window
+                .upgrade()
+                .map(|window| window.imp().search.borrow().removed().clone())
+            else {
+                return;
+            };
+            let outcome = match outcome {
+                Ok(found) if !removed.is_empty() => Ok(removed.drop_gone_hits(found).await),
+                outcome => outcome,
+            };
             if let Some(window) = window.upgrade() {
                 window.finish_search(&run, outcome);
             }
         });
+    }
+
+    /// The items at `uris` were deleted or moved to the Recycle Bin: their
+    /// rows, and those of the items inside them, leave the search's
+    /// results at once, as in Windows 11, rather than when the cache has
+    /// read their folders again (#572).
+    pub(super) fn remove_from_search(&self, uris: &[String]) {
+        let removal = self.imp().search.borrow_mut().remove_items(uris);
+        let Some((rows, removed)) = removal else {
+            return;
+        };
+        self.change_model(|| removed.drop_rows(&rows));
+        self.show_search_state();
     }
 
     /// Whether "Show hidden files" is on.
@@ -382,10 +409,12 @@ impl BrowserWindow {
         let store = active.and_then(|id| self.tab_store(id));
         let shows_hidden = self.hidden_files_shown();
         let listing = store.as_ref().filter(|_| run.scope == SearchScope::ThisFolder);
+        let chooser = self.chooser_listing();
         let listing = listing.map(|items| Listing {
             items,
             folder: &run.folder,
             shows_hidden,
+            chooser: &chooser,
         });
         // Showing every match, the first [`RESULT_LIMIT`] hits show at once
         // and the rest follow a batch at a time (`add_results_in_batches`).

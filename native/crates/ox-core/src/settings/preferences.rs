@@ -11,7 +11,10 @@ use std::ops::RangeInclusive;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use super::choices::{ColumnHeaderStyle, ContextMenu, StripPosition, Theme, View, ZipOpening};
+use super::choices::{
+    ColumnHeaderStyle, ContextMenu, EmptySpaceDoubleClick, IconSpacing, StripPosition, Theme, View,
+    ZipOpening,
+};
 use super::file_icons::{canonical_file_icons, read_file_icons, FileIcons};
 use super::pane_options::DetailsPaneOptions;
 use super::shortcuts::{canonical_custom_shortcuts, read_custom_shortcuts, CustomShortcuts};
@@ -305,6 +308,9 @@ pub struct Preferences {
         skip_serializing_if = "ColumnHeaderStyle::is_openxplorer"
     )]
     pub column_header_style: ColumnHeaderStyle,
+    /// Cell spacing in icon views; stored only when not Windows' default.
+    #[serde(rename = "iconSpacing", skip_serializing_if = "IconSpacing::is_windows")]
+    pub icon_spacing: IconSpacing,
     /// A line under the Details view's column titles. On by default, the
     /// owner's choice; Windows 11 draws none. Stored as `columnTitleLine`,
     /// only when off.
@@ -688,6 +694,15 @@ pub struct Preferences {
     /// (VIEW-074). Stored as `sortFolderShortcutsWithFolders`, only when on.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub sort_folder_shortcuts_with_folders: bool,
+    /// What a double-click on the empty space of the file view does: go
+    /// up a folder or select every item, as KDE Dolphin offers. Nothing by
+    /// default, as in Windows 11. Stored as `emptySpaceDoubleClick`, only
+    /// when not nothing.
+    #[serde(
+        rename = "emptySpaceDoubleClick",
+        skip_serializing_if = "EmptySpaceDoubleClick::is_nothing"
+    )]
+    pub empty_space_double_click: EmptySpaceDoubleClick,
     /// Folders in a Git repository show each item's Git status in the
     /// Details view and the branch in the status bar, which Windows 11
     /// has not. On by default; stored only when off.
@@ -717,9 +732,10 @@ pub struct Preferences {
     #[serde(skip_serializing_if = "is_true")]
     pub more_sort_and_column_items: bool,
     /// Commands other Linux file managers have and Windows 11 File
-    /// Explorer lacks: New folder with selection (OPS-052) and Add action…
-    /// in the Service actions dialog (CMD-024). Off by default; stored
-    /// only when on.
+    /// Explorer lacks: New folder with selection (OPS-052), Add action…
+    /// in the Service actions dialog (CMD-024) and Open with on a folder's
+    /// Windows 11 right-click menu, as GNOME Files has it (OPEN-013, #595).
+    /// Off by default, as in Windows; stored only when on.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub linux_file_manager_commands: bool,
     /// The command bar's "…" menu has the app's own Select items
@@ -794,6 +810,14 @@ pub struct Preferences {
     /// [`Self::icon_files`] (LOOK-030). Off by default; stored only when on.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub use_icon_files: bool,
+    /// Keep a folder's custom icon in the folder itself, in its
+    /// `.directory` file as KDE's Dolphin does, and show the icon such a
+    /// file names (PROP-016), so the icon travels with the folder and
+    /// Dolphin shows it too. Windows keeps a folder's icon in its
+    /// `desktop.ini`, which Linux file managers do not read, so Windows'
+    /// value is off. Off by default; stored only when on.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub directory_file_icons: bool,
     /// The Windows icon files the user chose (`.dll`, `.mun` or `.exe`),
     /// as absolute paths, in the order chosen; only the paths are stored,
     /// never the icons. Stored only when there is one.
@@ -1124,6 +1148,7 @@ impl Default for Preferences {
             context_menu: ContextMenu::default(),
             strip_position: StripPosition::Pointer,
             column_header_style: ColumnHeaderStyle::OpenXplorer,
+            icon_spacing: IconSpacing::Windows,
             column_title_line: true,
             animate_menus: false,
             name_column_windows_width: false,
@@ -1195,6 +1220,7 @@ impl Default for Preferences {
             status_bar_notes: true,
             lock_emblems: true,
             sort_folder_shortcuts_with_folders: false,
+            empty_space_double_click: EmptySpaceDoubleClick::Nothing,
             show_git_status: true,
             colour_tags: false,
             folder_tree_and_terminal_in_view_menu: true,
@@ -1215,6 +1241,7 @@ impl Default for Preferences {
             home_folded: Vec::new(),
             gallery_folders: Vec::new(),
             use_icon_files: false,
+            directory_file_icons: false,
             icon_files: Vec::new(),
             symbol_font: None,
             explorer_icons: None,
@@ -1432,6 +1459,7 @@ impl Preferences {
             self.gallery_folders = canonical_gallery_folders(folders);
         }
         replace_if_some(&mut self.use_icon_files, update.use_icon_files);
+        replace_if_some(&mut self.directory_file_icons, update.directory_file_icons);
         if let Some(files) = &update.icon_files {
             self.icon_files = canonical_icon_files(files);
         }
@@ -1621,6 +1649,7 @@ impl Preferences {
         replace_if_some(&mut self.zip_opening, update.zip_opening);
         replace_if_some(&mut self.strip_position, update.strip_position);
         replace_if_some(&mut self.column_header_style, update.column_header_style);
+        replace_if_some(&mut self.icon_spacing, update.icon_spacing);
         replace_if_some(&mut self.column_title_line, update.column_title_line);
         replace_if_some(&mut self.animate_menus, update.animate_menus);
         replace_if_some(
@@ -1698,6 +1727,10 @@ impl Preferences {
         replace_if_some(
             &mut self.sort_folder_shortcuts_with_folders,
             update.sort_folder_shortcuts_with_folders,
+        );
+        replace_if_some(
+            &mut self.empty_space_double_click,
+            update.empty_space_double_click,
         );
         replace_if_some(&mut self.show_git_status, update.show_git_status);
         replace_if_some(&mut self.colour_tags, update.colour_tags);
@@ -1875,6 +1908,8 @@ pub struct PreferencesUpdate {
     pub strip_position: Option<StripPosition>,
     /// How the Details view draws the sorted column's title.
     pub column_header_style: Option<ColumnHeaderStyle>,
+    /// Cell spacing in icon views.
+    pub icon_spacing: Option<IconSpacing>,
     /// Whether a line runs under the Details view's column titles.
     pub column_title_line: Option<bool>,
     /// See [`Preferences::animate_menus`].
@@ -2001,6 +2036,8 @@ pub struct PreferencesUpdate {
     pub lock_emblems: Option<bool>,
     /// See [`Preferences::sort_folder_shortcuts_with_folders`].
     pub sort_folder_shortcuts_with_folders: Option<bool>,
+    /// See [`Preferences::empty_space_double_click`].
+    pub empty_space_double_click: Option<EmptySpaceDoubleClick>,
     /// Show Git status and the branch in repositories, or not.
     pub show_git_status: Option<bool>,
     /// Offer colour tags, or not.
@@ -2046,6 +2083,8 @@ pub struct PreferencesUpdate {
     pub gallery_folders: Option<Vec<String>>,
     /// Turn icons from Windows icon files on or off.
     pub use_icon_files: Option<bool>,
+    /// See [`Preferences::directory_file_icons`].
+    pub directory_file_icons: Option<bool>,
     /// Replaces the chosen Windows icon files; see
     /// [`Preferences::icon_files`].
     pub icon_files: Option<Vec<String>>,
@@ -2223,6 +2262,7 @@ impl PreferencesUpdate {
             context_menu: text("contextMenu").and_then(ContextMenu::from_key),
             strip_position: text("menuStripPosition").and_then(StripPosition::from_key),
             column_header_style: text("columnHeaderStyle").and_then(ColumnHeaderStyle::from_key),
+            icon_spacing: text("iconSpacing").and_then(IconSpacing::from_key),
             column_title_line: flag("columnTitleLine"),
             animate_menus: flag("animateMenus"),
             name_column_windows_width: flag("nameColumnWindowsWidth"),
@@ -2290,6 +2330,7 @@ impl PreferencesUpdate {
             status_bar_notes: flag("statusBarNotes"),
             lock_emblems: flag("lockEmblems"),
             sort_folder_shortcuts_with_folders: flag("sortFolderShortcutsWithFolders"),
+            empty_space_double_click: text("emptySpaceDoubleClick").and_then(EmptySpaceDoubleClick::from_key),
             show_git_status: flag("showGitStatus"),
             colour_tags: flag("colourTags"),
             folder_tree_and_terminal_in_view_menu: flag("folderTreeAndTerminalInViewMenu"),
@@ -2313,6 +2354,7 @@ impl PreferencesUpdate {
             home_folded: values.get("homeFolded").and_then(read_keys),
             gallery_folders: values.get("galleryFolders").and_then(read_keys),
             use_icon_files: flag("useIconFiles"),
+            directory_file_icons: flag("directoryFileIcons"),
             icon_files: values.get("iconFiles").and_then(read_keys),
             symbol_font: text("symbolFont").map(str::to_owned),
             explorer_icons: text("explorerIcons").map(str::to_owned),
@@ -3148,6 +3190,46 @@ mod tests {
         assert!(serde_json::to_value(&preferences)
             .unwrap()
             .get("allowGoogleDriveChanges")
+            .is_none());
+    }
+
+    /// A double-click on empty space does nothing by default, as in
+    /// Windows, which is not stored; each other choice is stored under its
+    /// key and read back, and an unknown value is ignored.
+    #[test]
+    fn empty_space_double_click_is_nothing_by_default_and_stored_only_when_changed() {
+        let mut preferences = Preferences::default();
+        assert_eq!(
+            preferences.empty_space_double_click,
+            EmptySpaceDoubleClick::Nothing
+        );
+        assert!(serde_json::to_value(&preferences)
+            .unwrap()
+            .get("emptySpaceDoubleClick")
+            .is_none());
+        for (key, choice) in [
+            ("go-up", EmptySpaceDoubleClick::GoUp),
+            ("select-all", EmptySpaceDoubleClick::SelectAll),
+        ] {
+            preferences.apply(&PreferencesUpdate::from_json(&json!({"emptySpaceDoubleClick": key})).unwrap());
+            assert_eq!(preferences.empty_space_double_click, choice);
+            let stored = serde_json::to_value(&preferences).unwrap();
+            assert_eq!(stored["emptySpaceDoubleClick"], json!(key));
+            let mut read = Preferences::default();
+            read.apply(&PreferencesUpdate::from_json(&stored).unwrap());
+            assert_eq!(read.empty_space_double_click, choice, "read back");
+        }
+        preferences.apply(&PreferencesUpdate::from_json(&json!({"emptySpaceDoubleClick": "Up"})).unwrap());
+        assert_eq!(
+            preferences.empty_space_double_click,
+            EmptySpaceDoubleClick::SelectAll,
+            "an unknown value changes nothing"
+        );
+        preferences
+            .apply(&PreferencesUpdate::from_json(&json!({"emptySpaceDoubleClick": "nothing"})).unwrap());
+        assert!(serde_json::to_value(&preferences)
+            .unwrap()
+            .get("emptySpaceDoubleClick")
             .is_none());
     }
 

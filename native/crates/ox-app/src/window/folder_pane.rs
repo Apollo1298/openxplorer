@@ -21,6 +21,8 @@ use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gio, glib};
 
+use ox_core::settings::IconSpacing;
+
 use crate::folder_view::cells::CellOwners;
 use crate::folder_view::details::DetailsView;
 use crate::folder_view::grid::{GroupedSelection, IconView};
@@ -980,6 +982,13 @@ impl FolderPane {
             && bounds.y() + bounds.height() <= height + 0.5
     }
 
+    /// Whether the icon view shown has not laid out its tiles since they
+    /// changed, as right after the view changed: it has no rows for them
+    /// yet, and its scrolls wait for the layout (#582).
+    pub(super) fn awaits_layout(&self) -> bool {
+        !self.shows_gallery_page() && self.view() != FolderView::Details && !self.icon_view().is_laid_out()
+    }
+
     /// Scrolls `position` into view without moving keyboard focus or the
     /// selection.
     pub(super) fn scroll_into_view(&self, position: u32) {
@@ -1072,6 +1081,11 @@ impl FolderPane {
     pub(super) fn set_text_size(&self, size: TextSize) {
         self.icon_view().set_text_size(size);
         self.details().set_text_scale(size.scale());
+    }
+
+    /// Spaces icon cells according to `spacing`.
+    pub(super) fn set_icon_spacing(&self, spacing: IconSpacing) {
+        self.icon_view().set_icon_spacing(spacing);
     }
 }
 

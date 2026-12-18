@@ -25,7 +25,9 @@
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use super::choices::{ColumnHeaderStyle, ContextMenu, StripPosition, Theme, ZipOpening};
+use super::choices::{
+    ColumnHeaderStyle, ContextMenu, EmptySpaceDoubleClick, IconSpacing, StripPosition, Theme, ZipOpening,
+};
 use super::preferences::{Preferences, PreferencesUpdate};
 use crate::transfer::CopyVerify;
 
@@ -131,6 +133,7 @@ pub const WINDOWS_SETTINGS: &[WindowsSetting] = &[
     like_windows!("showPlacesButton", show_places_button, false, "Show a Places button while the navigation pane is hidden"),
     like_windows!("moreTabMenuItems", more_tab_menu_items, false, "Show more items in the tab menu"),
     like_windows!("ownMenuCommands", own_menu_commands, false, "Show OpenXplorer's own commands in menus"),
+    like_windows!("linuxFileManagerCommands", linux_file_manager_commands, false, "Commands from other Linux file managers"),
     like_windows!("selectMatchingInMoreMenu", select_matching_in_more_menu, false, "Show Select items matching… in the … menu"),
     like_windows!("diskUsageAnalyzer", disk_usage_analyzer, false, "Show Analyze disk usage in menus"),
     like_windows!("confirmFinishedActions", confirm_finished_actions, false, "Confirm finished actions with a short message"),
@@ -141,12 +144,15 @@ pub const WINDOWS_SETTINGS: &[WindowsSetting] = &[
     like_windows!("moreSortAndColumnItems", more_sort_and_column_items, false, "Show more items in the Sort and column menus"),
     like_windows!("addressHistoryButton", address_history_button, false, "Show the address bar's history button"),
     like_windows!("columnHeaderStyle", column_header_style, ColumnHeaderStyle::Windows, "Column header style"),
+    like_windows!("iconSpacing", icon_spacing, IconSpacing::Windows, "Icon grid spacing"),
     like_windows!("columnTitleLine", column_title_line, false, "Show a line under column titles"),
     like_windows!("animateMenus", animate_menus, false, "Animate menus when they open"),
     like_windows!("nameColumnWindowsWidth", name_column_windows_width, true, "Name column starts at Windows' width (256 px)"),
     like_windows!("detailsPaneOptionsMenu", details_pane_options_menu, false, "Details pane options menu"),
     like_windows!("lockEmblems", lock_emblems, false, "Mark items you can't change with a lock"),
+    like_windows!("directoryFileIcons", directory_file_icons, false, "Keep custom folder icons in the folder"),
     like_windows!("sortFolderShortcutsWithFolders", sort_folder_shortcuts_with_folders, false, "Sort folder shortcuts with folders"),
+    like_windows!("emptySpaceDoubleClick", empty_space_double_click, EmptySpaceDoubleClick::Nothing, "Double-click on empty space"),
     like_windows!("showGitStatus", show_git_status, false, "Show Git status and branch in repositories"),
     like_windows!("systemWindowDecorations", system_window_decorations, false, "Use system window decorations"),
     like_windows!("absoluteDates", absolute_dates, true, "Relative dates (Today, Yesterday)"),

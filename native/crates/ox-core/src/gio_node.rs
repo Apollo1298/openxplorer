@@ -10,10 +10,11 @@
 //! | `query` | Metadata and listings that never follow links (XFER-017) |
 //! | `move_item` | Native moves (XFER-011), no-replace publishing (XFER-007) and MTP renames (XFER-024) |
 //! | `removal` | Trash (XFER-014) and permanent deletion (XFER-015) |
-//! | `host_trash` | The host's Trash written directly, when Flatpak's Trash portal refuses |
+//! | `host_trash` | The host's Trash written directly, when Flatpak's Trash portal refuses or a name is too long for `GLib` |
 //! | `local_delete` | Deletion relative to pinned folder descriptors |
 //! | `remote_delete` | Deletion by path on shares and phones |
 //! | `into_admin` | Copies into `admin://` that never let root open the source |
+//! | `kernel_copy` | Large local files copied by the kernel in reported steps (OPS-021) |
 //! | `streams` | Files read and written in blocks, for verified and speed-limited copies |
 //! | `google_drive` | Writes to Google Drive, only when Settings allow them (DEV-013) |
 //!
@@ -29,6 +30,7 @@
 mod google_drive;
 mod host_trash;
 mod into_admin;
+mod kernel_copy;
 mod local_delete;
 mod move_item;
 mod query;
@@ -241,6 +243,21 @@ impl Node for GioNode {
         // OPS-047: `gvfsd-admin` never opens the source by its path.
         if into_admin::crosses_into_admin(&self.file, &target_file) {
             return into_admin::copy_into_admin(&self.file, &target_file, cancel, progress);
+        }
+        // OPS-021: a large local file is copied by the kernel in steps,
+        // each reported, where GIO's copy would report only at the end.
+        let target_path = target_file.has_uri_scheme("file").then(|| target_file.path());
+        if let (Some(source), Some(Some(target))) = (self.local_path(), target_path) {
+            if kernel_copy::copy_in_steps(&source, &target, cancel, progress)? {
+                // The attributes GIO's copy gives a copy, and, as there, a
+                // destination that cannot store one is no error.
+                let _ = self.file.copy_attributes(
+                    &target_file,
+                    gio::FileCopyFlags::NOFOLLOW_SYMLINKS,
+                    Some(cancel.cancellable()),
+                );
+                return cancel.check();
+            }
         }
         let mut report = |current: i64, total: i64| progress(byte_count(current), byte_count(total));
         // XFER-002: without OVERWRITE the copy refuses an existing target,

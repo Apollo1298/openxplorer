@@ -6,6 +6,8 @@
 //! no variables, so this module generates those rules for the chosen size
 //! from one table of base sizes (the values in `v2.0.0:desktop/ui/style.css`).
 
+use ox_core::settings::IconSpacing;
+
 use crate::folder_view::grid::{self, IconSize};
 use crate::folder_view::icon_size::{
     self, compact_density_details_row, compact_density_heading_row, compact_density_line,
@@ -18,6 +20,11 @@ use crate::text_size::{self, TextSize};
 /// The stylesheet for `text_size`: every font size, the bars, rows, menus
 /// and tiles whose height follows the text, one rule per line.
 pub(crate) fn css_for_text_size(text_size: TextSize) -> String {
+    css_for_text_size_with_spacing(text_size, IconSpacing::Windows)
+}
+
+/// The stylesheet for `text_size` and `icon_spacing`, one rule per line.
+pub(crate) fn css_for_text_size_with_spacing(text_size: TextSize, icon_spacing: IconSpacing) -> String {
     let metrics = text_size::metrics(text_size);
     let scale = metrics.scale;
     let mut rules: Vec<String> = Vec::new();
@@ -27,7 +34,7 @@ pub(crate) fn css_for_text_size(text_size: TextSize) -> String {
     rules.push(solid_frame_rule(scale));
     rules.push(details_row_rule(metrics.detail_row));
     rules.push(menu_rules(scale));
-    rules.extend(IconSize::levels().map(|icon_size| tile_rule(icon_size, text_size)));
+    rules.extend(IconSize::levels().map(|icon_size| tile_rule(icon_size, text_size, icon_spacing)));
     rules.push(compact_rule(text_size));
     rules.extend(tiles_and_content_rules(text_size));
     rules.extend(compact_density_rules(scale, text_size));
@@ -113,6 +120,8 @@ const FONT_SIZES: &[FontSize] = &[
     font(".empty-state", 12.0),
     font("popover.ox-menu list > row", 12.0),
     font("popover.ox-menu .shortcut", 10.0),
+    // Windows 10's menu draws Undo's "Ctrl+Z" at the label's size.
+    font("popover.ox-menu.legacy.win10 .shortcut", 12.0),
     font("popover.menu.ox-menu modelbutton", 12.0),
     font("popover.menu.ox-menu accelerator", 10.0),
     font("tooltip", 12.0),
@@ -464,7 +473,10 @@ fn selection_bar_rules(scale: f64) -> [String; 2] {
 /// drop-down spaces them. The classic right-click menu (`legacy`) has
 /// Windows 11's Win32 menu rows, 24 pixels at 100% text (measured on its
 /// "Show more options" menu), and no least width: it is as wide as its
-/// longest row. The window menu (`system-menu`) has the 22-pixel rows of
+/// longest row. Drawn as Windows 10 File Explorer's context menu
+/// (`legacy.win10`, Settings' Right-click menu set to Windows 10), its rows
+/// are Windows 10's 22 pixels at 100% text (measured, ui-spec.md §4.9).
+/// The window menu (`system-menu`) has the 22-pixel rows of
 /// Windows 11's system menu (measured in the VM on 2026-11-24). The root
 /// chevron's list (`root-places`) is as wide as its own 214 pixels. A
 /// compact submenu, such as Compress to…, is as wide as its rows, as
@@ -477,6 +489,7 @@ fn menu_rules(scale: f64) -> String {
     let compact_width = (235.0 * scale).max(276.0) - 2.0;
     let legacy_row = 22.0 * scale + 2.0;
     let system_row = 22.0 * scale;
+    let windows_10_row = 22.0 * scale;
     format!(
         "popover.ox-menu list > row, popover.menu.ox-menu modelbutton {{ min-height: {row:.0}px; }}\n\
          popover.ox-menu > contents, popover.menu.ox-menu > contents {{ min-width: {width:.0}px; }}\n\
@@ -485,6 +498,7 @@ fn menu_rules(scale: f64) -> String {
          popover.ox-menu.compact.submenu > contents {{ min-width: 0; }}\n\
          popover.ox-menu.legacy list > row {{ min-height: {legacy_row:.0}px; }}\n\
          popover.ox-menu.legacy > contents {{ min-width: 0; }}\n\
+         popover.ox-menu.legacy.win10 list > row {{ min-height: {windows_10_row:.0}px; }}\n\
          popover.ox-menu.root-places > contents {{ min-width: 0; }}\n\
          popover.ox-menu.legacy.system-menu list > row {{ min-height: {system_row:.0}px; }}\n\
          popover.ox-menu list.address-suggestions > row {{ min-height: {suggestion_row:.0}px; }}"
@@ -508,16 +522,21 @@ const NAME_INSET_IN_BOX: i32 = 5;
 /// Windows' gap from the next box. The cell's width comes from the column
 /// the window sets (`CellSize::columns_in` in `folder_view/grid.rs`), so
 /// the minimum is only the icon. A group heading's row is a line tall.
-fn tile_rule(icon_size: IconSize, text_size: TextSize) -> String {
+fn tile_rule(icon_size: IconSize, text_size: TextSize, icon_spacing: IconSpacing) -> String {
     if icon_size == IconSize::SMALL {
         return small_icons_rule(text_size);
     }
-    let row = grid::cell_size(icon_size, text_size).height;
+    let row = icon_size::cell_size_with_spacing(icon_size, text_size, icon_spacing).height;
     let width = icon_size.pixels();
     let class = icon_size.css_class();
-    let (left, right) = icon_size::icon_side_margins(icon_size);
-    let beside = icon_size::icon_side_padding(icon_size);
-    let pad = icon_size::TILE_BOX_PADDING;
+    let (left, right) = icon_size::icon_side_margins_for(icon_size, icon_spacing);
+    let beside = icon_size::icon_side_padding_for(icon_size, icon_spacing);
+    let pad = icon_size::tile_box_padding(icon_spacing);
+    // Windows' spacing has no vertical margin, written as CSS's bare 0.
+    let vgap = match icon_size::tile_vertical_margin(icon_spacing) {
+        0 => "0".to_owned(),
+        pixels => format!("{pixels}px"),
+    };
     // The name may run wider than the icon, to 5 pixels inside the box,
     // as Windows 11's (59 pixels of a Medium name in a 70-pixel box).
     let wider = (beside - NAME_INSET_IN_BOX).max(0);
@@ -526,7 +545,7 @@ fn tile_rule(icon_size: IconSize, text_size: TextSize) -> String {
     format!(
         "gridview.files.{class} > child {{ min-width: {width}px; min-height: {row}px; }}\n\
          gridview.files.{class} > child.heading-row {{ min-height: 0; }}\n\
-         gridview.files.{class} > child > box:not(.group-slot) {{ margin: 0 {right}px 0 {left}px; \
+         gridview.files.{class} > child > box:not(.group-slot) {{ margin: {vgap} {right}px {vgap} {left}px; \
          padding: {pad}px {beside}px {below}px; }}\n\
          gridview.files.{class} > child .icon-name {{ margin: 0 -{wider}px; }}\n\
          gridview.files.{class} > child label {{ line-height: {line}px; }}"

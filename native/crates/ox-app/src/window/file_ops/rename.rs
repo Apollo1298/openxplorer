@@ -138,6 +138,16 @@ impl BrowserWindow {
     /// laid it out there.
     async fn shown_cell(&self, position: u32) -> Option<FileCell> {
         let pane = self.folder_pane();
+        // An icon view just shown has its rows only after its layout, which
+        // comes with the next frame, not necessarily before an idle
+        // callback; half a second is many frames.
+        // Nor while the view is not shown, as after going to Home.
+        for _ in 0..50 {
+            if !pane.awaits_layout() || !pane.view_widget().is_mapped() {
+                break;
+            }
+            glib::timeout_future(std::time::Duration::from_millis(10)).await;
+        }
         let view = pane.view_widget();
         let cell = pane.owners().file_cell_at(position, &view)?;
         if is_in_sight(&cell, &view) {
