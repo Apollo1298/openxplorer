@@ -97,6 +97,13 @@ impl AppState {
         self.context.count_launch_for_star_prompt();
     }
 
+    /// Saves the settings this release added to Pure Windows mode, if it
+    /// is on and gained any when the settings were read.
+    pub(super) fn save_late_windows_settings(&self) {
+        self.context
+            .remember_change(Box::new(Settings::save_late_windows_settings));
+    }
+
     /// Lets the first window of this start ask to make the app the
     /// default file explorer (`window/default_prompt.rs`).
     pub(super) fn arm_default_prompt(&self) {
@@ -129,7 +136,11 @@ impl AppState {
         // Installing the skin forces GTK's own theme and its dark
         // preference off, so what GTK says of the desktop is read first.
         let gtk_desktop = GtkDesktop::read(&display);
-        let skin = Skin::install(&display);
+        // The skin starts in the appearance it is about to be given, so
+        // neither its stylesheets nor GTK's are read once for the light one
+        // and again for the dark.
+        let desktop = SystemScheme::starting_appearance(&gtk_desktop);
+        let skin = Skin::install(&display, settings.data().preferences.theme, desktop);
         Some(Self::with_skin(app, skin, &gtk_desktop, settings))
     }
 
@@ -1502,13 +1513,12 @@ mod tests {
         let app = TestApp::new();
         let first = app.state.open_window(&application(), None).downgrade();
         let second = app.state.open_window(&application(), None).downgrade();
+        // A window that still reads its folder is kept until that ends.
         first.upgrade().expect("the first window is open").close();
-        settle();
-        assert!(first.upgrade().is_none(), "a closed window is released");
+        wait_until("the closed window to be released", || first.upgrade().is_none());
         assert!(second.upgrade().is_some());
         second.upgrade().expect("the second window is open").close();
-        settle();
-        assert!(second.upgrade().is_none());
+        wait_until("the last window to be released", || second.upgrade().is_none());
         assert!(browser_windows().is_empty());
     }
 }

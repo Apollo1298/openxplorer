@@ -29,15 +29,32 @@
 
 use gtk::gio::prelude::FileExt;
 use gtk::subclass::prelude::*;
-use ox_core::location::{is_archive_location, is_cloud_location, same_location, LocationContext, TRASH_URI};
+use ox_core::location::{
+    is_archive_location, is_cloud_location, same_location, smb_share_of, LocationContext, TRASH_URI,
+};
 use ox_core::ops::JournalDirection;
 
 use crate::folder_view::item::FileItem;
+use crate::folder_view::model::AddressFactsOfAll;
 use crate::window::command_bar::RestoreTarget;
 use crate::window::window_action::WindowAction;
 use crate::window::BrowserWindow;
 
 use super::ClipboardKind;
+
+/// Whether the drive at a folder's address may be another one, or the same
+/// one changed, since it was last asked whether it is read-only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::window) enum DriveMayHaveChanged {
+    /// The folder was listed again, or its drive or share mounted again.
+    Yes,
+    /// The window only went to another folder.
+    No,
+}
+
+/// How long a folder of a share is shown before the share is asked whether
+/// it is read-only.
+const SHARE_REST: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// A command whose enabled state these rules decide.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -480,31 +497,32 @@ fn waits_for_running_jobs(command: FileCommand, clipboard: ClipboardKind, jobs: 
     }
 }
 
-/// The facts about `items`, the selected items (`canOperate` and
-/// `readonlyLocation` in app.js).
-pub(crate) fn selection_facts(items: &[FileItem], locations: &LocationContext) -> SelectionFacts {
-    // A row of Recent files that names its file is copied as that file,
-    // whether `GVfs` types it as a file or as a shortcut; its Cut,
-    // Duplicate, Rename and Delete are refused as `has_recent`.
-    // What each item's address says is worked out once per item
-    // (`AddressFacts`), so updating the commands for 100,000 selected items
-    // does not split and decode 100,000 addresses each time.
-    let has_inoperable = items.iter().any(|item| {
-        let entry = item.entry();
-        let stands_for_a_file = entry.meta.recent_target.is_some();
-        !stands_for_a_file && (!entry.can_operate || entry.is_virtual || item.address_facts().smb_share_root)
+/// The facts about `items`, the selected items, whose addresses say
+/// `addresses` (`canOperate` and `readonlyLocation` in app.js).
+pub(crate) fn selection_facts(
+    items: &[FileItem],
+    addresses: AddressFactsOfAll,
+    locations: &LocationContext,
+) -> SelectionFacts {
+    // What each item's address says is worked out once per item and once
+    // per selection, so updating the commands for 100,000 selected items
+    // does not read 100,000 addresses each time.
+    let in_snapshot_root = !locations.snapshot_roots.is_empty()
+        && items
+            .iter()
+            .any(|item| locations.is_snapshot_location(&item.entry().uri));
+    // Cloud read-only follows Settings, which can change while the items
+    // stay listed, so it is asked now rather than kept with the addresses.
+    let on_read_only_cloud = items.iter().any(|item| {
+        let address = item.address_facts();
+        address.on_cloud_drive && address.is_read_only(&item.entry().uri)
     });
-    let has_snapshot_roots = !locations.snapshot_roots.is_empty();
-    let has_read_only = items.iter().any(|item| {
-        item.address_facts().is_read_only(&item.entry().uri)
-            || (has_snapshot_roots && locations.is_snapshot_location(&item.entry().uri))
-    });
-    let has_recent = items.iter().any(|item| item.address_facts().recent_row);
     SelectionFacts {
         count: items.len(),
-        has_inoperable,
-        has_read_only,
-        has_recent,
+        has_inoperable: addresses.has_inoperable,
+        has_read_only: addresses.has_read_only || in_snapshot_root || on_read_only_cloud,
+        // Its Cut, Duplicate, Rename and Delete are refused.
+        has_recent: addresses.has_recent,
     }
 }
 
@@ -561,7 +579,10 @@ impl BrowserWindow {
         let operations = self.imp().file_operations.borrow();
         let context = self.context();
         CommandFacts {
-            selection: selection_facts(&model.selected_items(), &locations),
+            selection: {
+                let items = model.selected_items();
+                selection_facts(&items, items.address_facts(), &locations)
+            },
             folder,
             is_busy: operations.is_busy(),
             clipboard: operations.clipboard,
@@ -602,7 +623,24 @@ impl BrowserWindow {
             return;
         }
         self.imp().read_only_drive.replace((uri.clone(), false));
+        // A share answers one request at a time, and this one takes
+        // several times as long as listing a folder: it waits for the
+        // listing, whose end asks it.
+        let is_being_listed = {
+            let session = self.imp().session.borrow();
+            let tab = session.active_id().and_then(|id| session.tab(id));
+            tab.is_some_and(|tab| tab.listing_state.is_listing())
+        };
+        if smb_share_of(&uri).is_some() && (is_being_listed || self.is_on_writable_share(&uri)) {
+            return;
+        }
         self.ask_whether_read_only(uri);
+    }
+
+    /// Whether `uri` is on the SMB share last found writable.
+    fn is_on_writable_share(&self, uri: &str) -> bool {
+        let share = smb_share_of(uri);
+        share.is_some() && self.imp().writable_share.borrow().as_deref() == share
     }
 
     /// Asks again whether the drive of the folder shown is read-only, once
@@ -610,11 +648,19 @@ impl BrowserWindow {
     /// mounted again): the drive at the same address may have changed,
     /// as a USB stick plugged back with its write-protect switch moved,
     /// and a first question that failed is asked again. The answer known
-    /// holds until the new one comes, so New does not flicker.
-    pub(in crate::window) fn recheck_read_only_drive(&self) {
+    /// holds until the new one comes, so New does not flicker. A share
+    /// found writable is asked again only when it `may_have_changed`, not
+    /// for each of its folders.
+    pub(in crate::window) fn recheck_read_only_drive(&self, may_have_changed: DriveMayHaveChanged) {
+        if may_have_changed == DriveMayHaveChanged::Yes {
+            self.imp().writable_share.replace(None);
+        }
         let Some(uri) = self.current_uri() else {
             return;
         };
+        if self.is_on_writable_share(&uri) {
+            return;
+        }
         if self.imp().read_only_drive.borrow().0 == uri {
             self.ask_whether_read_only(uri);
         }
@@ -634,6 +680,16 @@ impl BrowserWindow {
             #[weak(rename_to = window)]
             self,
             async move {
+                // A share would keep the folder opened next waiting for its
+                // rows until it answered this.
+                if smb_share_of(&uri).is_some() {
+                    gtk::glib::timeout_future(SHARE_REST).await;
+                    if window.imp().read_only_asked.get() != generation
+                        || window.current_uri().as_ref() != Some(&uri)
+                    {
+                        return;
+                    }
+                }
                 let Ok(info) = folder
                     .query_filesystem_info_future(
                         gtk::gio::FILE_ATTRIBUTE_FILESYSTEM_READONLY,
@@ -647,6 +703,10 @@ impl BrowserWindow {
                     return;
                 }
                 let read_only = info.boolean(gtk::gio::FILE_ATTRIBUTE_FILESYSTEM_READONLY);
+                if let Some(share) = smb_share_of(&uri) {
+                    let writable = (!read_only).then(|| share.to_owned());
+                    window.imp().writable_share.replace(writable);
+                }
                 let known = window.imp().read_only_drive.borrow().clone();
                 if known.0 == uri && known.1 != read_only {
                     window.imp().read_only_drive.replace((uri, read_only));
@@ -746,7 +806,7 @@ mod tests {
         let locations = LocationContext::default();
         let before = address_reads();
         for _ in 0..4 {
-            let facts = selection_facts(&items, &locations);
+            let facts = selection_facts(&items, AddressFactsOfAll::of(&items), &locations);
             assert_eq!(facts.count, 500);
             assert!(!facts.has_inoperable && !facts.has_read_only && !facts.has_recent);
         }
@@ -766,7 +826,10 @@ mod tests {
             FileItem::new(entry)
         };
         let plain = LocationContext::default();
-        let facts = |uri: &str, locations: &LocationContext| selection_facts(&[item(uri)], locations);
+        let facts = |uri: &str, locations: &LocationContext| {
+            let items = [item(uri)];
+            selection_facts(&items, AddressFactsOfAll::of(&items), locations)
+        };
         assert!(facts("file:///srv/data/.snapshot/daily/a.txt", &plain).has_read_only);
         let inside_zip = ox_core::location::ArchiveLocation::root("file:///srv/a.zip")
             .member("inside.txt")

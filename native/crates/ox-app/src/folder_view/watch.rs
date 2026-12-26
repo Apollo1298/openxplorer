@@ -30,7 +30,7 @@ use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -38,6 +38,14 @@ use ox_core::LOG_DOMAIN;
 
 /// Quiet time before a burst of change notifications triggers a refresh.
 const CHANGE_DEBOUNCE: Duration = Duration::from_millis(350);
+
+/// Quiet time before the first change after a while triggers one: a single
+/// new, renamed or deleted file shows without waiting out a burst.
+const FIRST_CHANGE_DEBOUNCE: Duration = Duration::from_millis(100);
+
+/// How long after a refresh the changes count as one burst with those
+/// before it.
+const BURST_GAP: Duration = Duration::from_secs(2);
 
 /// Hands out watch ids; an id is never reused in one process.
 static NEXT_WATCH_ID: AtomicU64 = AtomicU64::new(0);
@@ -57,8 +65,12 @@ impl WatchId {
 struct Subscriber {
     on_change: Rc<dyn Fn()>,
     /// Runs `on_change` once the changes have been quiet for
-    /// [`CHANGE_DEBOUNCE`]; restarted by every change.
+    /// [`Subscriber::quiet_time`]; restarted by every change.
     debounce_timer: Option<glib::SourceId>,
+    /// When `on_change` last ran, and whether the folder is on this
+    /// computer, which is listed again quickly.
+    refreshed: Option<Instant>,
+    is_local: bool,
     /// Set once the folder turned out not to be watchable.
     unwatched: Rc<Cell<bool>>,
     /// What to do then: how often to list the folder again, and whom to
@@ -68,6 +80,22 @@ struct Subscriber {
     fallback_timer: Option<glib::SourceId>,
     /// Told once the folder's drive or share was unmounted.
     on_gone: Option<Rc<dyn Fn()>>,
+}
+
+impl Subscriber {
+    /// How long the folder must stay as it is before it is listed again:
+    /// a moment for the first change of a folder on this computer, longer
+    /// while changes keep coming.
+    fn quiet_time(&self) -> Duration {
+        let in_burst = self
+            .refreshed
+            .is_some_and(|refreshed| refreshed.elapsed() < BURST_GAP);
+        if self.is_local && !in_burst {
+            FIRST_CHANGE_DEBOUNCE
+        } else {
+            CHANGE_DEBOUNCE
+        }
+    }
 }
 
 thread_local! {
@@ -124,11 +152,11 @@ pub(crate) fn report_gone(id: WatchId) {
 /// timer, so a burst of changes refreshes once. A watch dropped after its
 /// monitor thread sent the change is no longer registered and is skipped.
 fn folder_changed(id: WatchId) {
-    let is_watched = SUBSCRIBERS.with_borrow(|subscribers| subscribers.contains_key(&id));
-    if !is_watched {
+    let quiet_time = SUBSCRIBERS.with_borrow(|subscribers| subscribers.get(&id).map(Subscriber::quiet_time));
+    let Some(quiet_time) = quiet_time else {
         return;
-    }
-    let timer = glib::timeout_add_local_once(CHANGE_DEBOUNCE, move || debounce_elapsed(id));
+    };
+    let timer = glib::timeout_add_local_once(quiet_time, move || debounce_elapsed(id));
     let previous_timer = SUBSCRIBERS.with_borrow_mut(|subscribers| {
         let subscriber = subscribers.get_mut(&id)?;
         subscriber.debounce_timer.replace(timer)
@@ -145,6 +173,7 @@ fn debounce_elapsed(id: WatchId) {
         let subscriber = subscribers.get_mut(&id)?;
         // The timer has fired; removing it again would be a GLib error.
         subscriber.debounce_timer = None;
+        subscriber.refreshed = Some(Instant::now());
         Some(Rc::clone(&subscriber.on_change))
     });
     if let Some(on_change) = on_change {
@@ -316,6 +345,8 @@ pub(crate) fn watch_folder(uri: &str, on_change: impl Fn() + 'static) -> Watch {
     let subscriber = Subscriber {
         on_change: Rc::new(on_change),
         debounce_timer: None,
+        refreshed: None,
+        is_local: uri.starts_with("file:"),
         unwatched: Rc::clone(&unwatched),
         fallback: None,
         fallback_timer: None,
@@ -350,6 +381,8 @@ pub(crate) fn watch_folder(uri: &str, on_change: impl Fn() + 'static) -> Watch {
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
+    use std::collections::HashSet;
+    use std::ffi::OsString;
     use std::fs;
 
     use ox_core::location::file_uri;
@@ -357,13 +390,16 @@ mod tests {
     use super::*;
     use crate::test_support::harness::{wait_for, wait_until};
 
-    /// The monitor threads of this process that are running now.
-    fn monitor_threads() -> usize {
+    /// The ids of this process's monitor threads that are running now.
+    fn monitor_threads() -> HashSet<OsString> {
         let tasks = fs::read_dir("/proc/self/task").expect("Linux lists a process's threads");
-        let names = tasks
+        tasks
             .filter_map(Result::ok)
-            .filter_map(|task| fs::read_to_string(task.path().join("comm")).ok());
-        names.filter(|name| name.trim() == "folder-watch").count()
+            .filter(|task| {
+                fs::read_to_string(task.path().join("comm")).is_ok_and(|name| name.trim() == "folder-watch")
+            })
+            .map(|task| task.file_name())
+            .collect()
     }
 
     #[test]
@@ -405,11 +441,13 @@ mod tests {
     #[gtk::test]
     fn a_watch_monitors_on_a_thread_of_its_own_until_dropped() {
         let folder = tempfile::tempdir().expect("the test home has room for a folder");
+        // A thread of an earlier test may still be ending.
         let before = monitor_threads();
+        let own = || monitor_threads().difference(&before).next().cloned();
         let watch = watch_folder(&file_uri(folder.path()), || {});
-        wait_until("the monitor thread", || monitor_threads() == before + 1);
+        wait_until("the monitor thread", || own().is_some());
         drop(watch);
-        wait_until("the monitor thread to end", || monitor_threads() == before);
+        wait_until("the monitor thread to end", || own().is_none());
     }
 
     /// A folder that cannot be watched says so and is listed again every

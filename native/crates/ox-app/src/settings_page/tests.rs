@@ -57,6 +57,7 @@ impl SettingsTest {
         let test = TestWindow::open(&fixture.uri());
         test.activate("settings", None);
         let page = settings_page_of(&test);
+        page.build_every_page();
         Self { test, page, fixture }
     }
 
@@ -1260,7 +1261,7 @@ fn manage_opens_the_indexed_folders_page_and_back_returns() {
     assert!(labels.iter().any(|label| label == "Home"));
     assert!(labels.iter().any(|label| label == "Local Disk"));
 
-    let subpage = settings.page.imp().subpages.borrow()[&Subpage::IndexedFolders].clone();
+    let subpage = settings.page.subpage_section(Subpage::IndexedFolders);
     subpage
         .back_button()
         .expect("a sub-page has a back arrow")
@@ -1283,7 +1284,7 @@ fn how_sizes_are_counted_opens_the_folder_sizes_help() {
     open.emit_clicked();
 
     assert_eq!(settings.page.view(), SettingsView::Subpage(Subpage::FolderSizes));
-    let subpage = settings.page.imp().subpages.borrow()[&Subpage::FolderSizes].clone();
+    let subpage = settings.page.subpage_section(Subpage::FolderSizes);
     let text = crate::settings_page::search::shown_text(&subpage);
     assert!(text.contains("Size is the logical file bytes"), "{text}");
     assert!(text.contains("which on ZFS is the compressed space"), "{text}");
@@ -1552,6 +1553,7 @@ fn every_preference_switch_saves_persists_and_turns_back_exactly() {
             });
             switch.set_active(was);
             wait_until(&format!("{title} to be turned back"), || saved() == before);
+            settings.test.wait_for_saves();
             checked.push(title);
         }
     }
@@ -1961,7 +1963,10 @@ fn the_explorer_icons_folder_row_says_what_the_folder_draws() {
     wait_until("the folder to be forgotten", || {
         settings.saved_preferences().explorer_icons.is_none()
     });
-    assert_eq!(explorer_icons::status(), explorer_icons::Status::Off);
+    // The icons follow the settings once the window hears of the save.
+    wait_until("the icons to forget the folder", || {
+        explorer_icons::status() == explorer_icons::Status::Off
+    });
     settings
         .page
         .save_preferences(ox_core::settings::PreferencesUpdate {
@@ -2072,7 +2077,9 @@ fn the_new_switches_start_at_the_owners_defaults_and_save_their_keys() {
         assert_eq!(switch.is_active(), new.default, "{}", new.title);
         switch.set_active(!new.default);
         wait_until("the choice to be saved", || stored().contains(new.key));
+        settings.test.wait_for_saves();
         switch.set_active(new.default);
         wait_until("the default to be saved", || !stored().contains(new.key));
+        settings.test.wait_for_saves();
     }
 }

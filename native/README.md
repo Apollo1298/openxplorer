@@ -54,8 +54,8 @@ and how the release that replaces the Python app moves existing users over.
 
 ## Build and run
 
-Needs Rust 1.92+ (the minimum required by the locked GTK/GIO crates), GTK
-4.14, SQLite, libsoup 3 and GStreamer development files (libsoup is the
+Needs Rust 1.95+ (`rust-version` in `Cargo.toml`), GTK 4.14, SQLite,
+libsoup 3 and GStreamer development files (libsoup is the
 updater's HTTPS client, GStreamer's discoverer reads videos and audio files
 for the Details tab of Properties), and Python 3.11+ for the parity checks and the compatibility
 tests:
@@ -118,7 +118,7 @@ test binary, and the doctests, on its own Xvfb display with a private D-Bus
 session and disposable home, config, cache and runtime directories, so tests
 never see the user's display, session bus, settings or remote volume monitors.
 Each run starts in a new process session. When it finishes, fails or exceeds
-`--test-timeout` (600 seconds by default), every process it started, including
+`--test-timeout` (900 seconds by default), every process it started, including
 Xvfb and the bus daemon, is stopped before its temporary directories are
 deleted.
 

@@ -251,6 +251,9 @@ struct Dispatch {
     /// [`start_dispatch`]).
     released: Option<mpsc::Sender<()>>,
     thread: Option<JoinHandle<()>>,
+    /// The task on the exporting thread's main context that serves the
+    /// calls the dispatch thread forwards.
+    serving: Option<glib::JoinHandle<()>>,
 }
 
 /// The backend on one bus connection.
@@ -317,11 +320,11 @@ impl FileChooserBus {
             return Ok(());
         }
         let (calls, mut incoming) = call_queue::unbounded::<IncomingCall>();
-        let dispatch = start_dispatch(&self.connection, calls)?;
+        let mut dispatch = start_dispatch(&self.connection, calls)?;
         let handler = Rc::clone(&self.handler);
         let caller_lookup = Rc::clone(&self.caller_lookup);
         let connection = self.connection.clone();
-        glib::spawn_future_local(async move {
+        dispatch.serving = Some(glib::spawn_future_local(async move {
             while let Some(call) = incoming.next().await {
                 glib::spawn_future_local(answer(
                     connection.clone(),
@@ -330,7 +333,7 @@ impl FileChooserBus {
                     Rc::clone(&caller_lookup),
                 ));
             }
-        });
+        }));
         self.dispatch = Some(dispatch);
         Ok(())
     }
@@ -345,12 +348,26 @@ impl FileChooserBus {
         // so this cannot fail; GDBus allows it from any thread.
         let _ = self.connection.unregister_object(dispatch.registration);
         if let Some(main_loop) = dispatch.main_loop.take() {
-            main_loop.quit();
+            // Quit from inside the loop: `quit` before the thread reaches
+            // `run`, as when another instance has the name, is lost, and
+            // the join below then never returns.
+            let context = main_loop.context();
+            glib::idle_source_new(None, glib::Priority::DEFAULT, move || {
+                main_loop.quit();
+                glib::ControlFlow::Break
+            })
+            .attach(Some(&context));
         }
         // The loop is let go of first, then the thread told it may end.
         dispatch.released.take();
         if let Some(thread) = dispatch.thread.take() {
             let _ = thread.join();
+        }
+        // Left to end by itself, it is woken from whichever thread lets go
+        // of the object last. When this thread's main context goes in that
+        // moment, that thread would destroy the task, which belongs here.
+        if let Some(serving) = dispatch.serving.take() {
+            serving.abort();
         }
     }
 }
@@ -401,6 +418,7 @@ fn start_dispatch(
             main_loop: Some(main_loop),
             released: Some(released),
             thread: Some(thread),
+            serving: None,
         }),
         Ok(Err(error)) => {
             let _ = thread.join();
