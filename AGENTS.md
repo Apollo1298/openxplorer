@@ -2,6 +2,8 @@
 
 The app is the Rust and GTK 4 program in `native/`. The retired 1.x Python app is not in the tree: its last release is tag `v1.1.4`, and `native/parity/` cites its final sources as `v2.0.0:desktop/<file>`. Check native changes with `python3 native/tools/check.py` and `python3 native/parity/check.py`, and never run GTK tests on the live desktop or against real user data (see CONTRIBUTING.md). Use pnpm for the website. Never replace the desktop with a web-only mock.
 
+Fork updates from upstream follow [docs/FORK-UPSTREAM-MERGE.md](docs/FORK-UPSTREAM-MERGE.md). Merge `upstream/main`, keep the fork features, resolve conflicts, and stop. Do not run the full native check suite, rebuild a working tree, or invent a local sysroot unless the owner asks. The owner checks the app live. Build `openxplorer_<version>_all.deb` only when asked.
+
 Do not bulk-rename persisted `winspace` paths, DBus application IDs, keyring schemas or MIME handlers. Those are compatibility contracts, not visible branding.
 
 Preserve the root AGPL-3.0-only grant, upstream MIT notice and file-level exceptions. Keep the corresponding-source archive and visible website source link synchronized with actual modifications.

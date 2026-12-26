@@ -1,0 +1,17 @@
+---
+description: How to merge this fork onto a new upstream OpenXplorer release
+alwaysApply: true
+---
+
+# Fork upstream merge
+
+When the owner asks to update, migrate, or merge onto latest upstream, follow
+[docs/FORK-UPSTREAM-MERGE.md](../../docs/FORK-UPSTREAM-MERGE.md).
+
+The job is simple: merge `upstream/main`, keep the fork features, resolve
+conflicts, `git add` the resolved files, and stop. The owner checks the app
+live. Build `openxplorer_<version>_all.deb` only when asked.
+
+Do not run `python3 native/tools/check.py`, do not recompile after a good
+build, do not invent a sysroot or extra toolchain, and do not push, install,
+or merge `main` unless asked.
